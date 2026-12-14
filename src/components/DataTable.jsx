@@ -23,6 +23,7 @@ export default function DataTable({ rows, columns, rowKey, onRowClick, selectedK
 
   return (
     <div className="panel table-wrap">
+      <div className="table-rolagem">
       <table className="table">
         <thead>
           <tr>
@@ -61,6 +62,7 @@ export default function DataTable({ rows, columns, rowKey, onRowClick, selectedK
           )}
         </tbody>
       </table>
+      </div>
       {sorted.length > pageSize && (
         <div className="pager">
           <span className="muted">

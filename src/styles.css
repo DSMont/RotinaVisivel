@@ -293,3 +293,33 @@ td small.ok, td small.danger { display: block; }
 .pick-list button { width: 100%; text-align: left; display: grid; gap: 2px; background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; cursor: pointer; font: inherit; }
 .pick-list button:hover, .pick-list button:focus-visible { border-color: var(--primary); background: #eef2ff; }
 .pick-list button .chip { justify-self: start; }
+
+
+/* ---------- uma página só (telas de computador) ----------
+   A página inteira cabe na janela: indicadores em cima, status e setores numa coluna
+   lateral e a lista de ações com rolagem própria (cabeçalho fixo, paginação embaixo).
+   Abaixo de 1100px de largura ou 620px de altura volta ao fluxo normal com rolagem. */
+main.one-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.lateral .dash-row { margin-top: 0; }
+@media (min-width: 1100px) and (min-height: 620px) {
+  .app { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  .app > .demo-bar, .app > .callout { flex: none; }
+  main.one-page { flex: 1; min-height: 0; width: 100%; max-width: none; padding: 12px 16px; grid-template-columns: 300px minmax(0, 1fr); }
+  .lateral { min-height: 0; overflow-y: auto; }
+  .lateral .dash-row { display: flex; flex-direction: column; gap: 12px; }
+  .lateral .bar-row { grid-template-columns: 1fr 70px 34px; gap: 8px; padding: 3px 4px; font-size: 13px; }
+  .lateral .bar { height: 10px; }
+  .lateral .panel { padding: 12px; }
+  .lateral .table.compact { font-size: 13px; }
+  .conteudo { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .conteudo .kpis { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .conteudo .kpi { padding: 8px 12px; }
+  .conteudo .kpi strong { font-size: 22px; line-height: 1.15; }
+  .conteudo .kpi.small strong { font-size: 18px; }
+  .conteudo .kpi small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .conteudo .filters { margin: 10px 0 8px; gap: 8px; }
+  .conteudo > .table-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .conteudo > .table-wrap > .table-rolagem { flex: 1; min-height: 0; overflow: auto; }
+  .conteudo .chip { white-space: nowrap; }
+  .conteudo > .table-wrap .pager { flex: none; padding: 6px 12px; }
+}

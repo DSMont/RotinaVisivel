@@ -12,14 +12,14 @@ function Kpi({ label, value, hint, tone, onClick, active, small }) {
 }
 
 // Indicadores centrados nas ações. Os planos aparecem só num indicador secundário.
-export default function Dashboard({ data, filters, me, onFilter, onShowPlans }) {
+// part: "kpis" (faixa de indicadores) ou "paineis" (status e setores, na coluna lateral).
+export default function Dashboard({ data, filters, me, onFilter, onShowPlans, part = "tudo" }) {
   if (!data) return null;
   const a = data.actions;
   const t = data.totals;
   const max = Math.max(1, ...a.byStatus.map((s) => s.qtd));
   const only = (p) => onFilter({ late: false, vencendo: false, mine: false, actionStatus: "PENDENTE,EM_ANDAMENTO", ...p });
-  return (
-    <section className="dashboard">
+  const kpis = (
       <div className="kpis">
         <Kpi label="Ações em aberto" value={a.abertas} hint="pendentes + em andamento" onClick={() => only({})}
           active={filters.actionStatus === "PENDENTE,EM_ANDAMENTO" && !filters.late && !filters.vencendo && !filters.mine} />
@@ -32,6 +32,8 @@ export default function Dashboard({ data, filters, me, onFilter, onShowPlans }) 
         )}
         <Kpi small label="Planos aguardando eficácia" value={t.aguardando_eficacia} hint={`${t.ineficazes} ineficaz(es) · ver planos`} tone="info" onClick={onShowPlans} />
       </div>
+  );
+  const paineis = (
       <div className="dash-row">
         <div className="panel">
           <h3>Ações por status <small className="muted">· clique para filtrar</small></h3>
@@ -62,6 +64,13 @@ export default function Dashboard({ data, filters, me, onFilter, onShowPlans }) 
           </table>
         </div>
       </div>
+  );
+  if (part === "kpis") return kpis;
+  if (part === "paineis") return paineis;
+  return (
+    <section className="dashboard">
+      {kpis}
+      {paineis}
     </section>
   );
 }

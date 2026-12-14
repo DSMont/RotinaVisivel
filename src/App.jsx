@@ -111,6 +111,19 @@ export default function App() {
   const go = (i) => (i >= 0 && i < navList.length ? () => setOpen(navList[i]) : undefined);
 
   const cfg = getConfig();
+  const dashProps = {
+    data: dash,
+    filters,
+    me,
+    onFilter: (p) => {
+      setF(p);
+      setView("acoes");
+    },
+    onShowPlans: () => {
+      setF({ status: "AGUARDANDO_EFICACIA" });
+      setView("planos");
+    },
+  };
 
   if (!schema)
     return (
@@ -171,20 +184,14 @@ export default function App() {
         </p>
       )}
 
-      <main>
-        <Dashboard
-          data={dash}
-          filters={filters}
-          me={me}
-          onFilter={(p) => {
-            setF(p);
-            setView("acoes");
-          }}
-          onShowPlans={() => {
-            setF({ status: "AGUARDANDO_EFICACIA" });
-            setView("planos");
-          }}
-        />
+      <main className="one-page">
+        {/* Uma página só: indicadores em cima, status e setores na coluna lateral,
+            lista com rolagem própria. Em tela estreita volta ao fluxo normal (styles.css). */}
+        <aside className="lateral">
+          <Dashboard part="paineis" {...dashProps} />
+        </aside>
+        <section className="conteudo">
+        <Dashboard part="kpis" {...dashProps} />
 
         <div className="filters">
           <div className="segmented" role="tablist">
@@ -242,6 +249,7 @@ export default function App() {
         ) : (
           <ActionsTable actions={actions} selectedKey={open?.actionId ? `a${open.actionId}` : null} onOpen={(planId, actionId) => setOpen({ planId, actionId })} />
         )}
+        </section>
       </main>
 
       {creatingAction && (
