@@ -24,7 +24,7 @@ function PdcaSteps({ status }) {
   );
 }
 
-function ActionRow({ a, canWrite, highlighted, onDone, setError }) {
+function ActionRow({ a, canWrite, highlighted, onDone, setError, onFocus }) {
   const [mode, setMode] = useState(null); // "concluir" | "cancelar" | "historico"
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -58,7 +58,7 @@ function ActionRow({ a, canWrite, highlighted, onDone, setError }) {
       <tr ref={rowRef} className={`${a.late ? "late" : ""} ${highlighted ? "highlight" : ""}`}>
         <td><span className={`chip action-${a.status}`} title={a.status_text || ""}>{ACTION_STATUS[a.status]}</span></td>
         <td>
-          <b>{a.what_text}</b>
+          {onFocus ? <button className="btn-link strong" onClick={() => onFocus(a.id)}>{a.what_text}</button> : <b>{a.what_text}</b>}
           <small className="muted">{[a.tipo, a.setor, a.linha_impl].filter(Boolean).join(" · ")}</small>
           {a.effectiveness !== null && (
             <small className={a.effectiveness ? "ok" : "danger"}>{a.effectiveness ? "✔ Eficaz" : "✖ Não eficaz"}</small>
@@ -115,6 +115,67 @@ function ActionRow({ a, canWrite, highlighted, onDone, setError }) {
         </tr>
       )}
     </>
+  );
+}
+
+// Ação em destaque (painel aberto a partir da lista de ações).
+function ActionDetail({ a, canWrite, onDone, setError }) {
+  const [mode, setMode] = useState(null); // "concluir" | "cancelar"
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const open = ["PENDENTE", "EM_ANDAMENTO"].includes(a.status);
+  const run = async (fn) => {
+    setBusy(true);
+    try {
+      setError(null);
+      onDone(await fn());
+      setMode(null);
+      setText("");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="panel action-detail">
+      <dl className="kv">
+        <dt>Responsável</dt><dd>{a.responsible_name || "—"}{a.responsible_email && <small className="muted"> · {a.responsible_email}</small>}</dd>
+        <dt>Prazo</dt><dd className={a.late ? "danger" : ""}>{fmtDate(a.due_date)}{a.late && " · atrasada"}</dd>
+        {a.tipo && (<><dt>Tipo</dt><dd>{a.tipo}</dd></>)}
+        {a.setor && (<><dt>Setor responsável</dt><dd>{a.setor}</dd></>)}
+        {a.linha_impl && (<><dt>Linha / local</dt><dd>{a.linha_impl}</dd></>)}
+        {a.conclusion && (<><dt>Conclusão</dt><dd>{/^\d{4}-\d{2}-\d{2}/.test(a.conclusion) ? fmtDate(a.conclusion) : a.conclusion}</dd></>)}
+        {a.effectiveness !== null && (<><dt>Eficácia</dt><dd className={a.effectiveness ? "ok" : "danger"}>{a.effectiveness ? "Eficaz" : "Não eficaz"}</dd></>)}
+      </dl>
+      {canWrite && open && (
+        <div className="toolbar">
+          {a.status === "PENDENTE" && <button className="btn" disabled={busy} onClick={() => run(() => api.startAction(a.id))}>Iniciar</button>}
+          <button className="btn primary" onClick={() => setMode((m) => (m === "concluir" ? null : "concluir"))}>Concluir ação</button>
+          <button className="btn-ghost danger" onClick={() => setMode((m) => (m === "cancelar" ? null : "cancelar"))}>Cancelar ação</button>
+        </div>
+      )}
+      {mode && (
+        <div className="sub-form">
+          <label>
+            {mode === "concluir" ? "Evidência objetiva de execução" : "Motivo do cancelamento"}
+            <textarea autoFocus rows={2} value={text} placeholder={mode === "concluir" ? "OS, foto, documento, registro…" : "Por que a ação não será feita?"}
+              onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setMode(null))} />
+          </label>
+          <div>
+            {mode === "concluir" ? (
+              <button className="btn primary sm" disabled={busy || text.trim().length < 10} onClick={() => run(() => api.completeAction(a.id, text))}>{busy ? "Gravando…" : "Registrar conclusão"}</button>
+            ) : (
+              <button className="btn danger sm" disabled={busy || !text.trim()} onClick={() => run(() => api.cancelAction(a.id, text))}>{busy ? "Gravando…" : "Confirmar cancelamento"}</button>
+            )}{" "}
+            <button className="btn-ghost sm" onClick={() => setMode(null)}>Voltar</button>
+          </div>
+          <small className="muted">Fica registrado nas observações da ação, com data e seu nome.</small>
+        </div>
+      )}
+      <h3>Histórico</h3>
+      {a.notes ? <p className="pre history-text">{a.notes}</p> : <p className="muted">Sem observações.</p>}
+    </section>
   );
 }
 
@@ -186,7 +247,7 @@ function EffectivenessPanel({ plan, canWrite, onDone, setError }) {
  * - Esc fecha; ← / → (ou os botões) navegam pela lista atual.
  * - focusActionId: rola e destaca a ação clicada na visão "Ações".
  */
-export default function PlanDrawer({ planId, focusActionId, schema, me, onClose, onChanged, onPrev, onNext, position }) {
+export default function PlanDrawer({ planId, focusActionId, schema, me, onClose, onChanged, onPrev, onNext, position, onOpenAction }) {
   const [plan, setPlan] = useState(null);
   const [error, setError] = useState(null);
   const [newAction, setNewAction] = useState(null);
@@ -240,8 +301,8 @@ export default function PlanDrawer({ planId, focusActionId, schema, me, onClose,
   const nav = (
     <div className="drawer-nav">
       {position && <small className="muted">{position}</small>}
-      <button className="btn-icon" onClick={onPrev} disabled={!onPrev} aria-label="Plano anterior" title="Plano anterior (←)">‹</button>
-      <button className="btn-icon" onClick={onNext} disabled={!onNext} aria-label="Próximo plano" title="Próximo plano (→)">›</button>
+      <button className="btn-icon" onClick={onPrev} disabled={!onPrev} aria-label="Anterior" title="Anterior (←)">‹</button>
+      <button className="btn-icon" onClick={onNext} disabled={!onNext} aria-label="Próximo" title="Próximo (→)">›</button>
       <button className="btn-icon" onClick={onClose} aria-label="Fechar" title="Fechar (Esc)">✕</button>
     </div>
   );
@@ -254,31 +315,51 @@ export default function PlanDrawer({ planId, focusActionId, schema, me, onClose,
     );
 
   const canAddAction = canWrite && !["CONCLUIDO_EFICAZ"].includes(plan.status);
+  const foco = focusActionId ? plan.actions.find((a) => a.id === focusActionId) : null;
+  const outras = foco ? plan.actions.filter((a) => a.id !== foco.id) : plan.actions;
 
   return (
-    <aside className="drawer" aria-label={`Plano ${plan.code}`} ref={ref} tabIndex={-1}>
+    <aside className="drawer" aria-label={foco ? `Ação ${foco.id}` : `Plano ${plan.code}`} ref={ref} tabIndex={-1}>
       <header className="drawer-header">
-        <div>
-          <small>{[plan.code, plan.planta, plan.setor_origem].filter(Boolean).join(" · ")}</small>
-          <h2>{plan.title}</h2>
-          <div className="chips">
-            <span className={`chip status-${plan.status}`}>{STATUS[plan.status].label}</span>
-            {plan.origem && <span className="chip">{plan.origem}</span>}
-            {plan.actions_late > 0 && <span className="chip esc">{plan.actions_late} ação(ões) atrasada(s)</span>}
+        {foco ? (
+          <div>
+            <small>Ação #{foco.id} · plano {plan.code}</small>
+            <h2>{foco.what_text}</h2>
+            <div className="chips">
+              <span className={`chip action-${foco.status}`} title={foco.status_text || ""}>{ACTION_STATUS[foco.status]}</span>
+              {foco.late && <span className="chip esc">Atrasada</span>}
+              {foco.tipo && <span className="chip">{foco.tipo}</span>}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div>
+            <small>{[plan.code, plan.planta, plan.setor_origem].filter(Boolean).join(" · ")}</small>
+            <h2>{plan.title}</h2>
+            <div className="chips">
+              <span className={`chip status-${plan.status}`}>{STATUS[plan.status].label}</span>
+              {plan.origem && <span className="chip">{plan.origem}</span>}
+              {plan.actions_late > 0 && <span className="chip esc">{plan.actions_late} ação(ões) atrasada(s)</span>}
+            </div>
+          </div>
+        )}
         {nav}
       </header>
 
-      <PdcaSteps status={plan.status} />
+      {!foco && <PdcaSteps status={plan.status} />}
       {!canWrite && <p className="callout">Escolha quem é você no topo da página para registrar andamento.</p>}
       {plan.status === "INEFICAZ" && canWrite && (
-        <p className="callout warn">A eficácia não foi comprovada. Analise de novo a causa e inclua novas ações abaixo.</p>
+        <p className="callout warn">A eficácia do plano não foi comprovada. Inclua novas ações.</p>
       )}
       {error && <p className="error" role="alert">{error}</p>}
 
       <div className="drawer-body">
+        {foco && <ActionDetail key={foco.id} a={foco} canWrite={canWrite} onDone={updated} setError={setError} />}
         <section className="panel">
+          {foco && (
+            <h3>
+              Plano {plan.code} <span className={`chip status-${plan.status}`}>{STATUS[plan.status].label}</span>
+            </h3>
+          )}
           <dl className="kv">
             <dt>Problema / objetivo</dt><dd className="pre">{plan.description}</dd>
             {plan.linha && (<><dt>Linha / local</dt><dd>{plan.linha}</dd></>)}
@@ -289,16 +370,16 @@ export default function PlanDrawer({ planId, focusActionId, schema, me, onClose,
         </section>
 
         <section className="panel">
-          <h3>Ações</h3>
+          <h3>{foco ? `Outras ações do plano (${outras.length})` : "Ações"}</h3>
           <div className="table-scroll">
             <table className="table compact">
               <thead>
                 <tr><th>Status</th><th>Ação</th><th>Responsável</th><th>Prazo</th><th /></tr>
               </thead>
               <tbody>
-                {plan.actions.length === 0 && (<tr><td colSpan={5} className="muted">Nenhuma ação.</td></tr>)}
-                {plan.actions.map((a) => (
-                  <ActionRow key={a.id} a={a} canWrite={canWrite} highlighted={a.id === focusActionId} onDone={updated} setError={setError} />
+                {outras.length === 0 && (<tr><td colSpan={5} className="muted">Nenhuma outra ação.</td></tr>)}
+                {outras.map((a) => (
+                  <ActionRow key={a.id} a={a} canWrite={canWrite} highlighted={a.id === focusActionId} onDone={updated} setError={setError} onFocus={onOpenAction} />
                 ))}
               </tbody>
             </table>
@@ -314,11 +395,13 @@ export default function PlanDrawer({ planId, focusActionId, schema, me, onClose,
                 </div>
               </div>
             ) : (
-              <button className="btn sm" onClick={() => setNewAction(acaoVazia(daysFromToday(14)))}>+ Nova ação</button>
+              <button className="btn sm" onClick={() => setNewAction(acaoVazia(daysFromToday(14)))}>+ Nova ação neste plano</button>
             ))}
         </section>
 
-        <EffectivenessPanel plan={plan} canWrite={canWrite} onDone={updated} setError={setError} />
+        {(!foco || ["AGUARDANDO_EFICACIA", "INEFICAZ", "CONCLUIDO_EFICAZ"].includes(plan.status)) && (
+          <EffectivenessPanel plan={plan} canWrite={canWrite} onDone={updated} setError={setError} />
+        )}
       </div>
     </aside>
   );

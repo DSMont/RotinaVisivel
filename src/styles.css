@@ -276,3 +276,20 @@ fieldset.multi legend { color: #374151; padding: 0 4px; }
 td small.ok, td small.danger { display: block; }
 .verify-form { display: grid; gap: 8px; }
 .verify-form .segmented { justify-self: start; }
+
+/* ---- foco nas ações ---- */
+.kpi.active { outline: 2px solid var(--primary); outline-offset: -2px; }
+.kpi.small strong { font-size: 22px; }
+.bar-fill.act-PENDENTE { background: #94a3b8; }
+.bar-fill.act-EM_ANDAMENTO { background: var(--D); }
+.bar-fill.act-CONCLUIDA { background: var(--A); }
+.bar-fill.act-CANCELADA { background: #cbd5e1; }
+.action-detail h3 { margin: 14px 0 6px; }
+.action-detail .toolbar { padding: 10px 0 0; display: flex; gap: 8px; flex-wrap: wrap; }
+.history-text { background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; margin: 0; max-height: 220px; overflow-y: auto; }
+.btn-link.strong { font-weight: 700; color: var(--text); text-align: left; padding: 0; }
+.btn-link.strong:hover { color: var(--primary); text-decoration: underline; }
+.pick-list { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 6px; max-height: 50vh; overflow-y: auto; }
+.pick-list button { width: 100%; text-align: left; display: grid; gap: 2px; background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; cursor: pointer; font: inherit; }
+.pick-list button:hover, .pick-list button:focus-visible { border-color: var(--primary); background: #eef2ff; }
+.pick-list button .chip { justify-self: start; }

@@ -5,10 +5,12 @@ import Dashboard from "./components/Dashboard.jsx";
 import PlansTable from "./components/PlansTable.jsx";
 import ActionsTable from "./components/ActionsTable.jsx";
 import NewPlanModal from "./components/NewPlanModal.jsx";
+import NewActionModal from "./components/NewActionModal.jsx";
 import PlanDrawer from "./components/PlanDrawer.jsx";
 import PeoplePicker from "./components/PeoplePicker.jsx";
 
-const EMPTY_FILTERS = { setor: "", tipo: "", status: "", actionStatus: "", mine: false, late: false, q: "" };
+// Foco nas ações: a página abre nas ações em aberto. Os planos ficam numa aba secundária.
+const EMPTY_FILTERS = { setor: "", tipo: "", status: "", actionStatus: "PENDENTE,EM_ANDAMENTO", mine: false, late: false, vencendo: false, q: "" };
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -17,10 +19,11 @@ export default function App() {
   const [plans, setPlans] = useState([]);
   const [actions, setActions] = useState([]);
   const [dash, setDash] = useState(null);
-  const [view, setView] = useState("planos");
+  const [view, setView] = useState("acoes");
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [open, setOpen] = useState(null); // { planId, actionId? }
   const [creating, setCreating] = useState(false);
+  const [creatingAction, setCreatingAction] = useState(false);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState(null);
@@ -52,8 +55,8 @@ export default function App() {
       const mine = f.mine && me?.email ? me.email : "";
       const [p, a, d] = await Promise.all([
         api.plans({ setor: f.setor, tipo: f.tipo, status: f.status, mine, q: view === "planos" ? f.q : "" }),
-        api.actions({ setor: f.setor, tipo: f.tipo, status: f.actionStatus, mine, late: f.late, q: view === "acoes" ? f.q : "" }),
-        api.dashboard({ setor: f.setor }),
+        api.actions({ setor: f.setor, tipo: f.tipo, status: f.actionStatus, mine, late: f.late, vencendo: f.vencendo, q: view === "acoes" ? f.q : "" }),
+        api.dashboard({ setor: f.setor, mine: me?.email || "" }),
       ]);
       setPlans(p);
       setActions(a);
@@ -142,7 +145,8 @@ export default function App() {
             </div>
           )}
           <button className="btn" onClick={atualizar} disabled={loading} title="Reler a lista do SharePoint">↻</button>
-          <button className="btn primary" onClick={() => setCreating(true)} disabled={!me} title={me ? "" : "Escolha quem é você"}>+ Novo plano</button>
+          <button className="btn" onClick={() => setCreating(true)} disabled={!me} title={me ? "Abrir um plano novo (novo código de rastreio)" : "Escolha quem é você"}>+ Novo plano</button>
+          <button className="btn primary" onClick={() => setCreatingAction(true)} disabled={!me} title={me ? "" : "Escolha quem é você"}>+ Nova ação</button>
         </div>
       </header>
 
@@ -170,21 +174,21 @@ export default function App() {
       <main>
         <Dashboard
           data={dash}
-          activeStatus={filters.status}
-          onFilterStatus={(st) => {
-            setF({ status: st });
-            setView("planos");
-          }}
-          onShowLateActions={() => {
-            setF({ late: true, actionStatus: "" });
+          filters={filters}
+          me={me}
+          onFilter={(p) => {
+            setF(p);
             setView("acoes");
           }}
-          onFilterSetor={(s) => setF({ setor: s })}
+          onShowPlans={() => {
+            setF({ status: "AGUARDANDO_EFICACIA" });
+            setView("planos");
+          }}
         />
 
         <div className="filters">
           <div className="segmented" role="tablist">
-            {[["planos", `Planos (${plans.length})`], ["acoes", `Ações (${actions.length})`]].map(([k, l]) => (
+            {[["acoes", `Ações (${actions.length})`], ["planos", `Planos (${plans.length})`]].map(([k, l]) => (
               <button key={k} role="tab" aria-selected={view === k} className={view === k ? "active" : ""} onClick={() => setView(k)}>{l}</button>
             ))}
           </div>
@@ -212,6 +216,9 @@ export default function App() {
               <label className="check">
                 <input type="checkbox" checked={filters.late} onChange={(e) => setF({ late: e.target.checked })} /> Só atrasadas
               </label>
+              <label className="check">
+                <input type="checkbox" checked={filters.vencendo} onChange={(e) => setF({ vencendo: e.target.checked })} /> Vencem em 7 dias
+              </label>
             </>
           )}
           <label className="check" title={me ? "" : "Escolha quem é você no topo"}>
@@ -237,6 +244,23 @@ export default function App() {
         )}
       </main>
 
+      {creatingAction && (
+        <NewActionModal
+          schema={schema}
+          onClose={() => setCreatingAction(false)}
+          onNewPlan={() => {
+            setCreatingAction(false);
+            setCreating(true);
+          }}
+          onCreated={(p, a) => {
+            setCreatingAction(false);
+            setToast(`Ação criada no plano ${p.code}`);
+            loadLists();
+            setOpen({ planId: p.id, actionId: a.id });
+          }}
+        />
+      )}
+
       {creating && (
         <NewPlanModal
           schema={schema}
@@ -247,7 +271,7 @@ export default function App() {
             setToast(`Plano ${p.code} criado com ${p.actions.length} ação(ões)`);
             loadSchema();
             loadLists();
-            setOpen({ planId: p.id });
+            setOpen({ planId: p.id, actionId: p.actions[0]?.id });
           }}
         />
       )}
@@ -266,6 +290,7 @@ export default function App() {
             onPrev={go(navIndex - 1)}
             onNext={go(navIndex + 1)}
             position={navIndex >= 0 ? `${navIndex + 1} de ${navList.length}` : null}
+            onOpenAction={(id) => setOpen({ planId: open.planId, actionId: id })}
           />
         </>
       )}

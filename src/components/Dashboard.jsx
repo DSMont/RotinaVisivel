@@ -1,9 +1,9 @@
-import { STATUS, STATUS_ORDER } from "../labels.js";
+import { ACTION_STATUS } from "../labels.js";
 
-function Kpi({ label, value, hint, tone, onClick }) {
+function Kpi({ label, value, hint, tone, onClick, active, small }) {
   const Tag = onClick ? "button" : "div";
   return (
-    <Tag className={`kpi ${tone || ""} ${onClick ? "clickable" : ""}`} onClick={onClick}>
+    <Tag className={`kpi ${tone || ""} ${onClick ? "clickable" : ""} ${active ? "active" : ""} ${small ? "small" : ""}`} onClick={onClick} aria-pressed={onClick ? !!active : undefined}>
       <span>{label}</span>
       <strong>{value ?? "—"}</strong>
       {hint && <small>{hint}</small>}
@@ -11,56 +11,47 @@ function Kpi({ label, value, hint, tone, onClick }) {
   );
 }
 
-export default function Dashboard({ data, activeStatus, onFilterStatus, onShowLateActions, onFilterSetor }) {
+// Indicadores centrados nas ações. Os planos aparecem só num indicador secundário.
+export default function Dashboard({ data, filters, me, onFilter, onShowPlans }) {
   if (!data) return null;
+  const a = data.actions;
   const t = data.totals;
-  const max = Math.max(1, ...data.byStatus.map((s) => s.qtd));
-  const eff = data.effectiveness;
+  const max = Math.max(1, ...a.byStatus.map((s) => s.qtd));
+  const only = (p) => onFilter({ late: false, vencendo: false, mine: false, actionStatus: "PENDENTE,EM_ANDAMENTO", ...p });
   return (
     <section className="dashboard">
       <div className="kpis">
-        <Kpi label="Planos abertos" value={t.abertos} hint={`${t.total} no total`} />
-        <Kpi label="Planos com atraso" value={t.atrasados} tone={t.atrasados ? "bad" : "good"} hint={`${t.vencendo} vencem em 7 dias`} />
-        <Kpi label="Aguardando eficácia" value={t.aguardando_eficacia} tone="info" hint="ações concluídas, falta verificar" onClick={() => onFilterStatus("AGUARDANDO_EFICACIA")} />
-        <Kpi
-          label="Taxa de eficácia"
-          value={eff.taxa_eficacia == null ? "—" : `${eff.taxa_eficacia}%`}
-          hint={`${eff.eficazes} eficazes · ${eff.ineficazes} ineficazes`}
-          tone={eff.taxa_eficacia != null && eff.taxa_eficacia < 80 ? "warn" : "good"}
-        />
-        <Kpi
-          label="Ações no prazo"
-          value={data.actions.pct_no_prazo == null ? "—" : `${data.actions.pct_no_prazo}%`}
-          hint={`${data.actions.atrasadas} atrasadas de ${data.actions.abertas} em aberto`}
-          tone={data.actions.atrasadas ? "warn" : ""}
-          onClick={data.actions.atrasadas ? onShowLateActions : undefined}
-        />
-        <Kpi label="Vencem em 7 dias" value={data.actions.vencendo} hint="ações em aberto" />
+        <Kpi label="Ações em aberto" value={a.abertas} hint="pendentes + em andamento" onClick={() => only({})}
+          active={filters.actionStatus === "PENDENTE,EM_ANDAMENTO" && !filters.late && !filters.vencendo && !filters.mine} />
+        <Kpi label="Atrasadas" value={a.atrasadas} tone={a.atrasadas ? "bad" : "good"} hint="prazo vencido" onClick={() => only({ late: true })} active={filters.late} />
+        <Kpi label="Vencem em 7 dias" value={a.vencendo} tone={a.vencendo ? "warn" : ""} hint="ainda no prazo" onClick={() => only({ vencendo: true })} active={filters.vencendo} />
+        <Kpi label="No prazo" value={a.pct_no_prazo == null ? "—" : `${a.pct_no_prazo}%`} hint="das ações em aberto" tone={a.pct_no_prazo != null && a.pct_no_prazo < 80 ? "warn" : "good"} />
+        {me && (
+          <Kpi label="Minhas ações" value={a.minhas} hint={a.minhas_atrasadas ? `${a.minhas_atrasadas} atrasada(s)` : "em aberto"} tone={a.minhas_atrasadas ? "bad" : "info"}
+            onClick={() => only({ mine: true })} active={filters.mine} />
+        )}
+        <Kpi small label="Planos aguardando eficácia" value={t.aguardando_eficacia} hint={`${t.ineficazes} ineficaz(es) · ver planos`} tone="info" onClick={onShowPlans} />
       </div>
       <div className="dash-row">
         <div className="panel">
-          <h3>Planos por status <small className="muted">· clique para filtrar</small></h3>
-          {STATUS_ORDER.map((st) => {
-            const qtd = data.byStatus.find((x) => x.status === st)?.qtd || 0;
-            if (st === "SEM_ACOES" && !qtd) return null;
-            return (
-              <button key={st} className={`bar-row ${activeStatus === st ? "active" : ""}`} onClick={() => onFilterStatus(activeStatus === st ? "" : st)} title={STATUS[st].hint}>
-                <span className="bar-label"><b>{STATUS[st].phase}</b> {STATUS[st].label}</span>
-                <span className="bar"><span className={`bar-fill status-${st}`} style={{ width: `${(qtd / max) * 100}%` }} /></span>
-                <span className="bar-value">{qtd}</span>
-              </button>
-            );
-          })}
+          <h3>Ações por status <small className="muted">· clique para filtrar</small></h3>
+          {a.byStatus.map(({ status: st, qtd }) => (
+            <button key={st} className={`bar-row ${filters.actionStatus === st ? "active" : ""}`} onClick={() => onFilter({ actionStatus: filters.actionStatus === st ? "" : st, late: false, vencendo: false })}>
+              <span className="bar-label">{ACTION_STATUS[st]}</span>
+              <span className="bar"><span className={`bar-fill act-${st}`} style={{ width: `${(qtd / max) * 100}%` }} /></span>
+              <span className="bar-value">{qtd}</span>
+            </button>
+          ))}
         </div>
         <div className="panel">
-          <h3>Ações em aberto por setor <small className="muted">· clique para filtrar</small></h3>
+          <h3>Em aberto por setor <small className="muted">· clique para filtrar</small></h3>
           <table className="table compact">
             <thead>
               <tr><th>Setor</th><th>Em aberto</th><th>Atrasadas</th></tr>
             </thead>
             <tbody>
               {data.bySetor.map((r) => (
-                <tr key={r.setor} className="clickable" onClick={() => r.setor !== "(sem setor)" && onFilterSetor(r.setor)}>
+                <tr key={r.setor} className={`clickable ${filters.setor === r.setor ? "selected" : ""}`} onClick={() => r.setor !== "(sem setor)" && onFilter({ setor: filters.setor === r.setor ? "" : r.setor })}>
                   <td>{r.setor}</td>
                   <td>{r.abertas}</td>
                   <td className={r.atrasadas ? "danger" : ""}>{r.atrasadas}</td>

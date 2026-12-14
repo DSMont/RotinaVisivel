@@ -7,6 +7,9 @@ Sistema 8D usa. Nenhuma lista nova e nenhuma coluna nova.
 Página (React)  →  Servidor Node (login + regras)  →  Fluxos do Power Automate  →  Lista "Plano de Ações - ITM"
 ```
 
+- **O foco são as ações.** A página abre nas ações em aberto, com indicadores de atraso, vencimento e "minhas ações".
+  O painel lateral mostra a ação em destaque (andamento, conclusão com evidência e histórico) e, abaixo, o plano a que ela pertence.
+  Os planos ficam numa aba secundária.
 - **Cada item da lista é uma ação.** O **plano** é o conjunto de ações com o mesmo **código de rastreio**.
   As ações de um 8D (código `RASP…`) aparecem como um plano; os planos abertos aqui recebem o código `RV-2026-0001`, `RV-2026-0002`…
 - **Status, prazo e eficácia do plano são calculados das ações:**

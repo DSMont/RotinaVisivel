@@ -511,9 +511,10 @@ export function createListaService({ store, mapa = {}, listaId = LISTA_PADRAO, p
           if (f.setor && a.setor !== f.setor && p.setor_origem !== f.setor) continue;
           if (f.tipo && a.tipo !== f.tipo) continue;
           if (f.late && !a.late) continue;
+          if (f.vencendo && !(ABERTA.has(a.status) && !a.late && a.due_date && a.due_date <= somaDias(hoje(), 7))) continue;
           if (f.mine && normalizar(a.responsible_email) !== normalizar(f.mine)) continue;
           if (f.q && ![a.what_text, a.responsible_name, p.code, p.title].some((x) => contem(x, f.q))) continue;
-          out.push({ ...a, plan_code: p.code, plan_title: p.title, plan_status: p.status });
+          out.push({ ...a, plan_code: p.code, plan_title: p.title, plan_status: p.status, plan_origem: p.origem, plan_linha: p.linha });
         }
       return out;
     },
@@ -556,6 +557,9 @@ export function createListaService({ store, mapa = {}, listaId = LISTA_PADRAO, p
           atrasadas: acAbertas.filter((a) => a.late).length,
           vencendo: acAbertas.filter((a) => !a.late && a.due_date && a.due_date <= somaDias(t, 7)).length,
           pct_no_prazo: acAbertas.length ? Math.round((acAbertas.filter((a) => !a.late).length / acAbertas.length) * 100) : null,
+          minhas: f.mine ? acAbertas.filter((a) => normalizar(a.responsible_email) === normalizar(f.mine)).length : null,
+          minhas_atrasadas: f.mine ? acAbertas.filter((a) => a.late && normalizar(a.responsible_email) === normalizar(f.mine)).length : null,
+          byStatus: ["PENDENTE", "EM_ANDAMENTO", "CONCLUIDA", "CANCELADA"].map((s) => ({ status: s, qtd: acts.filter((a) => a.status === s).length })),
         },
         byStatus: STATUS.map((s) => ({ status: s, qtd: ps.filter((p) => p.status === s).length })),
         bySetor: [...porSetor.values()].sort((a, b) => b.atrasadas - a.atrasadas || b.abertas - a.abertas).slice(0, 12),
