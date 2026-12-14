@@ -2,10 +2,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { initials } from "../labels.js";
 
-// Campo de escolha de pessoa com busca (usuários cadastrados + diretório Microsoft 365).
-export default function PeoplePicker({ label, value, onChange, users = [], role, areaId, exclude = [], optional = false, placeholder = "Digite nome ou e-mail" }) {
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+// Escolha de pessoa com busca: pessoas do site do SharePoint (fluxo "pessoas") e quem já aparece na lista.
+// Um e-mail que não está na lista pode ser cadastrado no site (fluxo "garantirPessoa").
+// value / onChange: { id, nome, email } | null
+export default function PeoplePicker({ label, value, onChange, optional = false, compact = false }) {
   const id = useId();
-  const [selected, setSelected] = useState(null);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [results, setResults] = useState([]);
@@ -13,19 +16,6 @@ export default function PeoplePicker({ label, value, onChange, users = [], role,
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const inputRef = useRef(null);
-  const excludeKey = exclude.map(String).join(",");
-
-  useEffect(() => {
-    if (!value) {
-      setSelected(null);
-      return;
-    }
-    setSelected((cur) => {
-      if (cur && String(cur.localId) === String(value)) return cur;
-      const u = users.find((x) => String(x.id) === String(value));
-      return u ? { localId: u.id, displayName: u.display_name, upn: u.upn } : cur;
-    });
-  }, [value, users]);
 
   useEffect(() => {
     if (!open) return;
@@ -34,10 +24,10 @@ export default function PeoplePicker({ label, value, onChange, users = [], role,
       setLoading(true);
       setError(null);
       try {
-        const r = await api.searchPeople({ q, role, areaId });
-        const ex = new Set(excludeKey ? excludeKey.split(",") : []);
+        const r = await api.people(q);
+        const extra = EMAIL.test(q.trim()) && !r.some((p) => p.email.toLowerCase() === q.trim().toLowerCase()) ? [{ novo: true, email: q.trim() }] : [];
         if (!cancelled) {
-          setResults(r.results.filter((p) => !p.localId || !ex.has(String(p.localId))));
+          setResults([...r, ...extra]);
           setActive(0);
         }
       } catch (e) {
@@ -45,12 +35,12 @@ export default function PeoplePicker({ label, value, onChange, users = [], role,
       } finally {
         if (!cancelled) setLoading(false);
       }
-    }, 250);
+    }, 200);
     return () => {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [q, open, role, areaId, excludeKey]);
+  }, [q, open]);
 
   const startSearch = () => {
     setOpen(true);
@@ -61,13 +51,12 @@ export default function PeoplePicker({ label, value, onChange, users = [], role,
   async function pick(p) {
     setError(null);
     try {
-      let localId = p.localId;
-      if (!localId) {
+      let pessoa = p;
+      if (p.novo) {
         setLoading(true);
-        localId = (await api.ensureUser(p.entraId)).id;
+        pessoa = await api.ensurePerson(p.email);
       }
-      setSelected({ ...p, localId });
-      onChange(localId);
+      onChange({ id: pessoa.id, nome: pessoa.nome, email: pessoa.email });
       setOpen(false);
     } catch (e) {
       setError(e.message);
@@ -84,15 +73,15 @@ export default function PeoplePicker({ label, value, onChange, users = [], role,
   }
 
   return (
-    <div className="people">
-      <label htmlFor={id}>{label}</label>
+    <div className={`people ${compact ? "compact" : ""}`}>
+      {label && <label htmlFor={id}>{label}</label>}
       {open ? (
         <div className="people-search">
           <input
             id={id}
             ref={inputRef}
             value={q}
-            placeholder={role === "GESTOR" ? "Gestores desta área" : placeholder}
+            placeholder="Digite nome ou e-mail"
             role="combobox"
             aria-expanded="true"
             aria-controls={`${id}-list`}
@@ -103,45 +92,42 @@ export default function PeoplePicker({ label, value, onChange, users = [], role,
           />
           <ul id={`${id}-list`} role="listbox" className="people-list">
             {loading && <li className="muted">Buscando…</li>}
-            {!loading && results.length === 0 && (
-              <li className="muted">{q.length < 2 && role !== "GESTOR" ? "Digite ao menos 2 letras para buscar no Microsoft 365" : "Nenhuma pessoa encontrada"}</li>
-            )}
+            {!loading && results.length === 0 && <li className="muted">Ninguém encontrado. Digite o e-mail completo para cadastrar.</li>}
             {!loading &&
               results.map((p, i) => (
                 <li
-                  key={p.localId || p.entraId}
+                  key={p.novo ? `novo-${p.email}` : p.id}
                   role="option"
                   aria-selected={i === active}
                   className={i === active ? "active" : ""}
                   onMouseDown={(e) => { e.preventDefault(); pick(p); }}
                   onMouseEnter={() => setActive(i)}
                 >
-                  <span className="avatar" aria-hidden="true">{initials(p.displayName)}</span>
+                  <span className="avatar" aria-hidden="true">{p.novo ? "+" : initials(p.nome)}</span>
                   <span className="person-text">
-                    <b>{p.displayName}</b>
-                    <small>{[p.jobTitle, p.department, p.upn].filter(Boolean).join(" · ")}</small>
+                    <b>{p.novo ? `Usar ${p.email}` : p.nome}</b>
+                    <small>{p.novo ? "Cadastra a pessoa no site do SharePoint" : p.email}</small>
                   </span>
-                  <span className={`chip ${p.source === "MS365" ? "info" : ""}`}>{p.source === "MS365" ? "MS365" : "Cadastrado"}</span>
                 </li>
               ))}
           </ul>
         </div>
       ) : (
         <div className="people-value">
-          {selected ? (
+          {value ? (
             <span className="person">
-              <span className="avatar" aria-hidden="true">{initials(selected.displayName)}</span>
+              <span className="avatar" aria-hidden="true">{initials(value.nome)}</span>
               <span>
-                <b>{selected.displayName}</b>
-                <small>{[selected.jobTitle, selected.upn].filter(Boolean).join(" · ")}</small>
+                <b>{value.nome}</b>
+                {!compact && <small>{value.email}</small>}
               </span>
             </span>
           ) : (
             <span className="muted">{optional ? "— opcional —" : "Ninguém selecionado"}</span>
           )}
-          <button type="button" id={id} className="btn sm" onClick={startSearch}>{selected ? "Trocar" : "Buscar pessoa"}</button>
-          {optional && selected && (
-            <button type="button" className="btn-ghost sm" onClick={() => { setSelected(null); onChange(""); }}>Remover</button>
+          <button type="button" id={id} className="btn sm" onClick={startSearch}>{value ? "Trocar" : "Buscar"}</button>
+          {optional && value && (
+            <button type="button" className="btn-ghost sm" onClick={() => onChange(null)}>Remover</button>
           )}
         </div>
       )}

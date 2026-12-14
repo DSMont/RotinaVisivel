@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "start": "node server/server.mjs"
+    "start": "node server/server.mjs",
+    "test": "node --test test/lista.test.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

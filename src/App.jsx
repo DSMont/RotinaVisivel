@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, init, getConfig, currentUser, setCurrentUser, testTools } from "./api/index.js";
-import { STATUS, PLAN_TYPE, AREA_TYPE, ACTION_STATUS } from "./labels.js";
+import { api, init, getConfig, eu, definirEu, resetarDemonstracao } from "./api/index.js";
+import { STATUS, STATUS_ORDER, ACTION_STATUS } from "./labels.js";
 import Dashboard from "./components/Dashboard.jsx";
 import PlansTable from "./components/PlansTable.jsx";
 import ActionsTable from "./components/ActionsTable.jsx";
 import NewPlanModal from "./components/NewPlanModal.jsx";
 import PlanDrawer from "./components/PlanDrawer.jsx";
-import TestBar from "./components/TestBar.jsx";
+import PeoplePicker from "./components/PeoplePicker.jsx";
 
-const EMPTY_FILTERS = { areaId: "", planType: "", status: "", actionStatus: "", mine: false, late: false, q: "" };
+const EMPTY_FILTERS = { setor: "", tipo: "", status: "", actionStatus: "", mine: false, late: false, q: "" };
 
 export default function App() {
   const [ready, setReady] = useState(false);
+  const [schema, setSchema] = useState(null);
   const [me, setMe] = useState(null);
-  const [users, setUsers] = useState([]);
-  const [kpis, setKpis] = useState([]);
   const [plans, setPlans] = useState([]);
   const [actions, setActions] = useState([]);
   const [dash, setDash] = useState(null);
@@ -23,45 +22,50 @@ export default function App() {
   const [open, setOpen] = useState(null); // { planId, actionId? }
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState(null);
-  const [userKey, setUserKey] = useState(0);
 
-  useEffect(() => {
-    init().then(() => setReady(true));
-  }, []);
-
-  const loadBase = useCallback(async () => {
+  const loadSchema = useCallback(async () => {
     try {
       setError(null);
-      const [m, u, k] = await Promise.all([api.me(), api.users(), api.kpis()]);
-      setMe(m);
-      setUsers(u);
-      setKpis(k);
+      setSchema(await api.schema());
     } catch (e) {
       setError(e.message);
     }
   }, []);
 
+  useEffect(() => {
+    init().then(() => {
+      setMe(eu());
+      setReady(true);
+    });
+  }, []);
+  useEffect(() => {
+    if (ready) loadSchema();
+  }, [ready, loadSchema]);
+
   const loadLists = useCallback(async () => {
-    if (!me) return;
+    if (!schema) return;
+    setLoading(true);
     try {
       const f = filters;
+      const mine = f.mine && me?.email ? me.email : "";
       const [p, a, d] = await Promise.all([
-        api.plans({ areaId: f.areaId, planType: f.planType, status: f.status, mine: f.mine ? "true" : "", q: view === "planos" ? f.q : "" }),
-        api.actions({ areaId: f.areaId, status: f.actionStatus, mine: f.mine ? "true" : "", late: f.late ? "true" : "", q: view === "acoes" ? f.q : "" }),
-        api.dashboard(f.areaId),
+        api.plans({ setor: f.setor, tipo: f.tipo, status: f.status, mine, q: view === "planos" ? f.q : "" }),
+        api.actions({ setor: f.setor, tipo: f.tipo, status: f.actionStatus, mine, late: f.late, q: view === "acoes" ? f.q : "" }),
+        api.dashboard({ setor: f.setor }),
       ]);
       setPlans(p);
       setActions(a);
       setDash(d);
+      setError(null);
     } catch (e) {
       setError(e.message);
+    } finally {
+      setLoading(false);
     }
-  }, [me, filters, view]);
+  }, [schema, filters, view, me]);
 
-  useEffect(() => {
-    if (ready) loadBase();
-  }, [ready, loadBase, userKey]);
   useEffect(() => {
     const t = setTimeout(loadLists, 250);
     return () => clearTimeout(t);
@@ -76,13 +80,24 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const switchUser = (upn) => {
-    setCurrentUser(upn);
-    setOpen(null);
-    setMe(null);
-    setUserKey((k) => k + 1);
-  };
   const setF = (p) => setFilters((f) => ({ ...f, ...p }));
+  const escolherEu = (p) => {
+    definirEu(p);
+    setMe(p);
+  };
+  const atualizar = async () => {
+    setLoading(true);
+    try {
+      await api.reload();
+      await loadSchema();
+      await loadLists();
+      setToast("Lista relida do SharePoint");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Navegação anterior/próximo dentro do painel, na ordem da lista atual.
   const navList = useMemo(
@@ -92,17 +107,21 @@ export default function App() {
   const navIndex = open ? navList.findIndex((x) => x.planId === open.planId && (view === "planos" || x.actionId === open.actionId)) : -1;
   const go = (i) => (i >= 0 && i < navList.length ? () => setOpen(navList[i]) : undefined);
 
-  const tools = ready ? testTools() : null;
   const cfg = getConfig();
 
-  if (error && !me)
+  if (!schema)
     return (
       <div className="center">
-        <p className="error">{error}</p>
-        <button className="btn" onClick={loadBase}>Tentar novamente</button>
+        {error ? (
+          <>
+            <p className="error">{error}</p>
+            <button className="btn" onClick={loadSchema}>Tentar novamente</button>
+          </>
+        ) : (
+          <p className="muted">Lendo a lista Plano de Ações…</p>
+        )}
       </div>
     );
-  if (!me) return <div className="center muted">Carregando…</div>;
 
   return (
     <div className="app">
@@ -111,33 +130,41 @@ export default function App() {
           <span className="logo">PDCA</span>
           <div>
             <b>Rotina Visível</b>
-            <small>Gestão de Planos de Ação · Fábrica · Apoio · Administrativo</small>
+            <small>Plano de Ações - ITM · {cfg.mode === "demo" ? "demonstração (lista simulada)" : `lista: ${cfg.storage}`}</small>
           </div>
         </div>
         <div className="topbar-right">
-          {cfg.canSwitchUser ? (
-            <label className="user-switch">
-              Usuário {cfg.mode === "demo" ? "(teste)" : "(homologação)"}
-              <select value={currentUser()} onChange={(e) => switchUser(e.target.value)}>
-                {users.map((u) => (<option key={u.id} value={u.upn}>{u.display_name}</option>))}
-              </select>
-            </label>
+          {cfg.sso ? (
+            <span className="user-name">{me?.nome || me?.email}</span>
           ) : (
-            <span className="user-name">{me.displayName}</span>
+            <div className="whoami">
+              <PeoplePicker label="Você" value={me} onChange={escolherEu} compact />
+            </div>
           )}
-          <button className="btn primary" onClick={() => setCreating(true)}>+ Novo plano</button>
+          <button className="btn" onClick={atualizar} disabled={loading} title="Reler a lista do SharePoint">↻</button>
+          <button className="btn primary" onClick={() => setCreating(true)} disabled={!me} title={me ? "" : "Escolha quem é você"}>+ Novo plano</button>
         </div>
       </header>
 
-      {tools && (
-        <TestBar
-          tools={tools}
-          onChanged={() => {
-            loadBase();
-            loadLists();
-            setOpen(null);
-          }}
-        />
+      {cfg.mode === "demo" && (
+        <div className="demo-bar">
+          <b>DEMONSTRAÇÃO</b> Lista simulada no seu navegador, com os mesmos nomes de coluna da lista "Plano de Ações - ITM". Nada vai para o SharePoint.
+          <button
+            className="btn-link"
+            onClick={() => {
+              resetarDemonstracao();
+              setOpen(null);
+              loadSchema().then(loadLists);
+            }}
+          >
+            Recomeçar exemplo
+          </button>
+        </div>
+      )}
+      {schema.semColuna.length > 0 && (
+        <p className="callout warn">
+          Colunas não encontradas na lista: <b>{schema.semColuna.join(", ")}</b>. As funções que dependem delas ficam bloqueadas; informe o nome interno em MAPA_ACOES no servidor.
+        </p>
       )}
 
       <main>
@@ -149,9 +176,10 @@ export default function App() {
             setView("planos");
           }}
           onShowLateActions={() => {
-            setF({ late: true });
+            setF({ late: true, actionStatus: "" });
             setView("acoes");
           }}
+          onFilterSetor={(s) => setF({ setor: s })}
         />
 
         <div className="filters">
@@ -160,23 +188,20 @@ export default function App() {
               <button key={k} role="tab" aria-selected={view === k} className={view === k ? "active" : ""} onClick={() => setView(k)}>{l}</button>
             ))}
           </div>
-          <select value={filters.areaId} onChange={(e) => setF({ areaId: e.target.value })} aria-label="Área">
-            <option value="">Todas as minhas áreas</option>
-            {me.areas.map((a) => (
-              <option key={a.id} value={a.id}>{a.parent_id ? "— " : ""}{a.name} ({AREA_TYPE[a.area_type]})</option>
-            ))}
+          <select value={filters.setor} onChange={(e) => setF({ setor: e.target.value })} aria-label="Setor">
+            <option value="">Todos os setores</option>
+            {(dash?.setores || []).map((s) => (<option key={s} value={s}>{s}</option>))}
+          </select>
+          <select value={filters.tipo} onChange={(e) => setF({ tipo: e.target.value })} aria-label="Tipo de ação">
+            <option value="">Todos os tipos</option>
+            {(dash?.tipos || []).map((s) => (<option key={s} value={s}>{s}</option>))}
           </select>
           {view === "planos" ? (
-            <>
-              <select value={filters.planType} onChange={(e) => setF({ planType: e.target.value })} aria-label="Tipo">
-                <option value="">Todos os tipos</option>
-                {Object.entries(PLAN_TYPE).map(([k, v]) => (<option key={k} value={k}>{v}</option>))}
-              </select>
-              <select value={filters.status} onChange={(e) => setF({ status: e.target.value })} aria-label="Status">
-                <option value="">Todos os status</option>
-                {Object.entries(STATUS).map(([k, v]) => (<option key={k} value={k}>{v.label}</option>))}
-              </select>
-            </>
+            <select value={filters.status} onChange={(e) => setF({ status: e.target.value })} aria-label="Status do plano">
+              <option value="">Todos os status</option>
+              <option value="EM_EXECUCAO,AGUARDANDO_EFICACIA,INEFICAZ">Em aberto</option>
+              {STATUS_ORDER.map((k) => (<option key={k} value={k}>{STATUS[k].label}</option>))}
+            </select>
           ) : (
             <>
               <select value={filters.actionStatus} onChange={(e) => setF({ actionStatus: e.target.value })} aria-label="Status da ação">
@@ -189,18 +214,19 @@ export default function App() {
               </label>
             </>
           )}
-          <label className="check">
-            <input type="checkbox" checked={filters.mine} onChange={(e) => setF({ mine: e.target.checked })} /> {view === "planos" ? "Somente meus" : "Minhas ações"}
+          <label className="check" title={me ? "" : "Escolha quem é você no topo"}>
+            <input type="checkbox" disabled={!me} checked={filters.mine} onChange={(e) => setF({ mine: e.target.checked })} /> {view === "planos" ? "Com ações minhas" : "Minhas ações"}
           </label>
           <input
             className="search"
-            placeholder={view === "planos" ? "Buscar por título, código ou nº do 8D" : "Buscar ação, plano ou responsável"}
+            placeholder={view === "planos" ? "Buscar código, problema, PN, linha ou responsável" : "Buscar ação, plano ou responsável"}
             value={filters.q}
             onChange={(e) => setF({ q: e.target.value })}
           />
           {JSON.stringify(filters) !== JSON.stringify(EMPTY_FILTERS) && (
             <button className="btn-link" onClick={() => setFilters(EMPTY_FILTERS)}>Limpar filtros</button>
           )}
+          {loading && <small className="muted">Atualizando…</small>}
         </div>
 
         {error && <p className="error">{error}</p>}
@@ -213,13 +239,13 @@ export default function App() {
 
       {creating && (
         <NewPlanModal
+          schema={schema}
           me={me}
-          users={users}
-          kpis={kpis}
           onClose={() => setCreating(false)}
           onCreated={(p) => {
             setCreating(false);
-            setToast(`Plano ${p.code} criado: ${STATUS[p.status].label}`);
+            setToast(`Plano ${p.code} criado com ${p.actions.length} ação(ões)`);
+            loadSchema();
             loadLists();
             setOpen({ planId: p.id });
           }}
@@ -230,11 +256,11 @@ export default function App() {
         <>
           <div className="drawer-backdrop" onClick={() => setOpen(null)} />
           <PlanDrawer
-            key={`${open.planId}-${userKey}`}
+            key={open.planId}
             planId={open.planId}
             focusActionId={open.actionId}
+            schema={schema}
             me={me}
-            users={users}
             onClose={() => setOpen(null)}
             onChanged={loadLists}
             onPrev={go(navIndex - 1)}

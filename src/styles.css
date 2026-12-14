@@ -252,3 +252,27 @@ fieldset.gut legend { font-size: 14px; }
   .pdca { grid-template-columns: repeat(2, 1fr); }
   .kv { grid-template-columns: 1fr; }
 }
+
+/* ---- lista Plano de Ações ---- */
+.status-INEFICAZ { background: var(--bad); }
+.status-SEM_ACOES { background: #94a3b8; }
+.chip.status-INEFICAZ { background: var(--bad); color: #fff; }
+.chip.status-SEM_ACOES { background: #94a3b8; color: #fff; }
+.pdca li.active.nok { border-color: var(--bad); }
+.pdca li.active.nok b { background: var(--bad); }
+.gate.nok { border-style: solid; border-color: var(--bad); background: var(--bad-weak); }
+.callout.warn { background: var(--warn-weak); color: var(--warn); margin: 8px 22px 0; }
+main > .callout.warn, .app > .callout.warn { margin: 12px 24px 0; }
+.demo-bar { background: #fff7ed; border-bottom: 1px solid #fed7aa; padding: 8px 24px; font-size: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.demo-bar > b { background: #ea580c; color: #fff; padding: 2px 10px; border-radius: 999px; font-size: 12px; }
+.whoami { min-width: 280px; }
+.whoami .people > label { color: #cbd5e1; }
+.whoami .people-value { min-height: 34px; padding: 2px 4px 2px 6px; }
+.people.compact .avatar { width: 24px; height: 24px; font-size: 11px; }
+.action-card { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+.action-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+fieldset.multi { border: 1px solid var(--border); border-radius: 7px; padding: 6px 10px; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
+fieldset.multi legend { color: #374151; padding: 0 4px; }
+td small.ok, td small.danger { display: block; }
+.verify-form { display: grid; gap: 8px; }
+.verify-form .segmented { justify-self: start; }

@@ -1,75 +1,69 @@
 // Camada de dados das telas. Dois modos, mesma interface:
-//  - "servidor": chama /api/rpc/* (servidor Node → Power Automate → SharePoint)
-//  - "demonstração": roda o motor de regras no próprio navegador (localStorage)
+//  - "servidor": chama /api/rpc/* (servidor Node → Power Automate → lista "Plano de Ações - ITM")
+//  - "demonstração": roda o mesmo núcleo no navegador, sobre uma lista simulada (localStorage)
 // O modo é detectado sozinho: se /api/config responder, usa o servidor.
 
-import { createEngine, emptyState } from "../../shared/engine.js";
+import { createListaService } from "../../shared/lista.js";
+import { createMemoryStore } from "../../shared/lista-demo.js";
 
-const USER_KEY = "rv.devUser";
-const DEMO_KEY = "rv.mock.v1";
-const DEFAULT_UPN = "ana.diretora@empresa.com";
+const EU_KEY = "rv.eu";
+const DEMO_KEY = "rv.lista.v1";
 
-let config = { mode: "demo", canSwitchUser: true, storage: "navegador" };
-let engine = null;
+let config = { mode: "demo", storage: "lista simulada no navegador" };
+let demo = null;
+let demoStore = null;
 
 export const getConfig = () => config;
-export function currentUser() {
+
+// Quem está usando (escolhido na página; com login Microsoft vem do servidor).
+export function eu() {
+  if (config.user) return config.user;
   try {
-    return localStorage.getItem(USER_KEY) || config.user || DEFAULT_UPN;
+    return JSON.parse(localStorage.getItem(EU_KEY) || "null");
   } catch {
-    return config.user || DEFAULT_UPN;
+    return null;
   }
 }
-export function setCurrentUser(upn) {
+export function definirEu(p) {
   try {
-    localStorage.setItem(USER_KEY, upn);
+    if (p) localStorage.setItem(EU_KEY, JSON.stringify({ id: p.id, nome: p.nome, email: p.email }));
+    else localStorage.removeItem(EU_KEY);
   } catch {
     /* sem localStorage */
   }
 }
 
 function startDemo() {
-  let saved = null;
+  let itens;
   try {
-    const raw = localStorage.getItem(DEMO_KEY);
-    if (raw) {
-      const s = JSON.parse(raw);
-      if (s?.version === 1) saved = { extraUsers: [], ...s };
-    }
+    itens = JSON.parse(localStorage.getItem(DEMO_KEY) || "null") || undefined;
   } catch {
-    /* ignora */
+    itens = undefined;
   }
-  engine = createEngine({
-    state: saved || emptyState(),
-    persist: (_prev, next) => {
-      globalThis.__rvClockOffsetDays = next.clockOffsetDays || 0;
+  demoStore = createMemoryStore({
+    itens,
+    salvar: (d) => {
       try {
-        localStorage.setItem(DEMO_KEY, JSON.stringify(next));
+        localStorage.setItem(DEMO_KEY, JSON.stringify(d));
       } catch {
         /* cheio */
       }
     },
   });
-  if (!saved) {
-    engine.setState(engine.seedState());
-    localStorage.setItem(DEMO_KEY, JSON.stringify(engine.getState()));
-  }
-  globalThis.__rvClockOffsetDays = engine.getState().clockOffsetDays || 0;
+  demo = createListaService({ store: demoStore, recarregarMs: 0 });
 }
 
 export async function init() {
   try {
     const r = await fetch("/api/config", { headers: { Accept: "application/json" } });
-    const ct = r.headers.get("content-type") || "";
-    if (r.ok && ct.includes("application/json")) {
+    if (r.ok && (r.headers.get("content-type") || "").includes("application/json")) {
       config = { ...(await r.json()), mode: "servidor" };
-      if (!config.canSwitchUser) setCurrentUser(config.user);
       return config;
     }
   } catch {
     /* sem servidor */
   }
-  config = { mode: "demo", canSwitchUser: true, storage: "navegador" };
+  config = { mode: "demo", storage: "lista simulada no navegador" };
   startDemo();
   return config;
 }
@@ -81,52 +75,67 @@ class HttpError extends Error {
   }
 }
 
+const NA_DEMO = {
+  schema: (q) => demo.api.schema(),
+  plans: (q, f) => demo.api.plans(f),
+  actions: (q, f) => demo.api.actions(f),
+  plan: (q, c) => demo.api.plan(c),
+  dashboard: (q, f) => demo.api.dashboard(f),
+  people: (q, t) => demo.api.people(t),
+  ensurePerson: (q, e) => demo.api.ensurePerson(e),
+  createPlan: (q, b) => demo.api.createPlan(q, b),
+  addAction: (q, c, b) => demo.api.addAction(q, c, b),
+  startAction: (q, id) => demo.api.startAction(q, id),
+  completeAction: (q, id, b) => demo.api.completeAction(q, id, b),
+  cancelAction: (q, id, b) => demo.api.cancelAction(q, id, b),
+  verifyEffectiveness: (q, c, b) => demo.api.verifyEffectiveness(q, c, b),
+  reload: () => demo.api.recarregar(),
+};
+
 async function rpc(method, ...args) {
+  const p = eu();
   if (config.mode === "demo") {
-    await new Promise((r) => setTimeout(r, 40)); // simula a rede
-    if (method === "users") return engine.api.users();
-    return engine.api[method](currentUser(), ...args);
+    await new Promise((r) => setTimeout(r, 60)); // simula a rede
+    return structuredClone(await NA_DEMO[method]({ email: p?.email || "", nome: p?.nome || null }, ...args));
   }
   const headers = { "Content-Type": "application/json" };
-  if (config.canSwitchUser) headers["X-Usuario"] = currentUser();
+  if (p && !config.sso) {
+    headers["X-Usuario-Email"] = p.email || "";
+    headers["X-Usuario-Nome"] = encodeURIComponent(p.nome || "");
+  }
   const r = await fetch(`/api/rpc/${method}`, { method: "POST", headers, body: JSON.stringify({ args }) });
   const txt = await r.text();
-  const json = txt ? JSON.parse(txt) : null;
+  let json = null;
+  try {
+    json = txt ? JSON.parse(txt) : null;
+  } catch {
+    json = null;
+  }
   if (!r.ok) throw new HttpError(r.status, json?.error || `Erro HTTP ${r.status}`);
   return json;
 }
 
 export const api = {
-  me: () => rpc("me"),
-  users: () => rpc("users"),
-  searchPeople: (q) => rpc("searchPeople", q),
-  ensureUser: (entraId) => rpc("ensureUser", entraId),
-  kpis: () => rpc("kpis"),
+  schema: () => rpc("schema"),
   plans: (f) => rpc("plans", f),
   actions: (f) => rpc("actions", f),
-  dashboard: (areaId) => rpc("dashboard", areaId),
-  plan: (id) => rpc("plan", id),
+  plan: (code) => rpc("plan", code),
+  dashboard: (f) => rpc("dashboard", f),
+  people: (q) => rpc("people", q),
+  ensurePerson: (email) => rpc("ensurePerson", email),
   createPlan: (body) => rpc("createPlan", body),
-  transition: (id, to, reason) => rpc("transition", id, to, reason),
-  addRootCause: (id, body) => rpc("addRootCause", id, body),
-  addAction: (id, body) => rpc("addAction", id, body),
-  setCriterion: (id, body) => rpc("setCriterion", id, body),
-  verifyEffectiveness: (id, body) => rpc("verifyEffectiveness", id, body),
-  audit: (id) => rpc("audit", id),
+  addAction: (code, body) => rpc("addAction", code, body),
   startAction: (id) => rpc("startAction", id),
-  completeAction: (id, evidence) => rpc("completeAction", id, evidence),
-  cancelAction: (id, reason) => rpc("cancelAction", id, reason),
+  completeAction: (id, evidence) => rpc("completeAction", id, { evidence }),
+  cancelAction: (id, reason) => rpc("cancelAction", id, { reason }),
+  verifyEffectiveness: (code, body) => rpc("verifyEffectiveness", code, body),
+  reload: () => rpc("reload"),
 };
 
-// Ferramentas da barra de testes (só existem no modo demonstração).
-export const testTools = () =>
-  config.mode !== "demo"
-    ? null
-    : {
-        simulatedToday: () => engine.tools.simulatedToday(),
-        clockOffset: () => engine.tools.clockOffset(),
-        advanceClock: (d) => engine.tools.advanceClock(d),
-        verifyChain: () => engine.tools.verifyChain(currentUser()),
-        tamperAudit: () => engine.tools.tamperAudit(),
-        reset: () => engine.tools.reset(),
-      };
+// Só na demonstração: volta a lista simulada ao início.
+export function resetarDemonstracao() {
+  if (!demoStore) return false;
+  demoStore.reset();
+  startDemo();
+  return true;
+}

@@ -1,4 +1,4 @@
-import { STATUS, STATUS_ORDER, AREA_TYPE } from "../labels.js";
+import { STATUS, STATUS_ORDER } from "../labels.js";
 
 function Kpi({ label, value, hint, tone, onClick }) {
   const Tag = onClick ? "button" : "div";
@@ -11,7 +11,7 @@ function Kpi({ label, value, hint, tone, onClick }) {
   );
 }
 
-export default function Dashboard({ data, activeStatus, onFilterStatus, onShowLateActions }) {
+export default function Dashboard({ data, activeStatus, onFilterStatus, onShowLateActions, onFilterSetor }) {
   if (!data) return null;
   const t = data.totals;
   const max = Math.max(1, ...data.byStatus.map((s) => s.qtd));
@@ -20,14 +20,8 @@ export default function Dashboard({ data, activeStatus, onFilterStatus, onShowLa
     <section className="dashboard">
       <div className="kpis">
         <Kpi label="Planos abertos" value={t.abertos} hint={`${t.total} no total`} />
-        <Kpi label="Atrasados" value={t.atrasados} tone={t.atrasados ? "bad" : "good"} hint={`${t.vencendo} vencem em 7 dias`} />
-        <Kpi
-          label="Aguardando eficácia"
-          value={t.aguardando_eficacia}
-          tone="info"
-          hint={`${eff.verificacoes_vencidas} prontas para julgar`}
-          onClick={() => onFilterStatus("AGUARDANDO_EFICACIA")}
-        />
+        <Kpi label="Planos com atraso" value={t.atrasados} tone={t.atrasados ? "bad" : "good"} hint={`${t.vencendo} vencem em 7 dias`} />
+        <Kpi label="Aguardando eficácia" value={t.aguardando_eficacia} tone="info" hint="ações concluídas, falta verificar" onClick={() => onFilterStatus("AGUARDANDO_EFICACIA")} />
         <Kpi
           label="Taxa de eficácia"
           value={eff.taxa_eficacia == null ? "—" : `${eff.taxa_eficacia}%`}
@@ -37,49 +31,42 @@ export default function Dashboard({ data, activeStatus, onFilterStatus, onShowLa
         <Kpi
           label="Ações no prazo"
           value={data.actions.pct_no_prazo == null ? "—" : `${data.actions.pct_no_prazo}%`}
-          hint={`${data.actions.atrasadas} ações atrasadas`}
+          hint={`${data.actions.atrasadas} atrasadas de ${data.actions.abertas} em aberto`}
           tone={data.actions.atrasadas ? "warn" : ""}
           onClick={data.actions.atrasadas ? onShowLateActions : undefined}
         />
-        <Kpi label="Lead time médio" value={data.leadTimeDias == null ? "—" : `${data.leadTimeDias} d`} hint="abertura → eficácia comprovada" />
-        <Kpi label="Escalados N3" value={t.escalados_n3} tone={t.escalados_n3 ? "bad" : ""} hint={`${t.prioridade_a} abertos com prioridade A`} />
+        <Kpi label="Vencem em 7 dias" value={data.actions.vencendo} hint="ações em aberto" />
       </div>
       <div className="dash-row">
         <div className="panel">
-          <h3>Funil PDCA <small className="muted">· clique para filtrar</small></h3>
+          <h3>Planos por status <small className="muted">· clique para filtrar</small></h3>
           {STATUS_ORDER.map((st) => {
             const qtd = data.byStatus.find((x) => x.status === st)?.qtd || 0;
+            if (st === "SEM_ACOES" && !qtd) return null;
             return (
               <button key={st} className={`bar-row ${activeStatus === st ? "active" : ""}`} onClick={() => onFilterStatus(activeStatus === st ? "" : st)} title={STATUS[st].hint}>
-                <span className="bar-label">
-                  <b>{STATUS[st].phase}</b> {STATUS[st].label}
-                </span>
-                <span className="bar">
-                  <span className={`bar-fill status-${st}`} style={{ width: `${(qtd / max) * 100}%` }} />
-                </span>
+                <span className="bar-label"><b>{STATUS[st].phase}</b> {STATUS[st].label}</span>
+                <span className="bar"><span className={`bar-fill status-${st}`} style={{ width: `${(qtd / max) * 100}%` }} /></span>
                 <span className="bar-value">{qtd}</span>
               </button>
             );
           })}
         </div>
         <div className="panel">
-          <h3>Por tipo de área</h3>
+          <h3>Ações em aberto por setor <small className="muted">· clique para filtrar</small></h3>
           <table className="table compact">
             <thead>
-              <tr><th>Área</th><th>Planos</th><th>Atrasados</th><th>Eficazes</th></tr>
+              <tr><th>Setor</th><th>Em aberto</th><th>Atrasadas</th></tr>
             </thead>
             <tbody>
-              {data.byAreaType.map((r) => (
-                <tr key={r.area_type}>
-                  <td>{AREA_TYPE[r.area_type]}</td>
-                  <td>{r.total}</td>
-                  <td className={Number(r.atrasados) ? "danger" : ""}>{r.atrasados}</td>
-                  <td>{r.eficazes}</td>
+              {data.bySetor.map((r) => (
+                <tr key={r.setor} className="clickable" onClick={() => r.setor !== "(sem setor)" && onFilterSetor(r.setor)}>
+                  <td>{r.setor}</td>
+                  <td>{r.abertas}</td>
+                  <td className={r.atrasadas ? "danger" : ""}>{r.atrasadas}</td>
                 </tr>
               ))}
-              {data.byAreaType.length === 0 && (
-                <tr><td colSpan={4} className="muted">Sem planos.</td></tr>
-              )}
+              {data.bySetor.length === 0 && (<tr><td colSpan={3} className="muted">Nenhuma ação em aberto.</td></tr>)}
             </tbody>
           </table>
         </div>

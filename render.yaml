@@ -4,7 +4,7 @@ services:
   - type: web
     name: rotina-visivel
     runtime: node
-    plan: starter            # instância sempre ligada; o plano free "dorme" e perde a fila de gravação
+    plan: free               # igual ao 8D: os dados ficam no SharePoint, nada se perde quando a instância "dorme"
     region: oregon
     buildCommand: npm ci && npm run build
     startCommand: npm start
@@ -17,13 +17,23 @@ services:
         sync: false
       - key: ACESSO_SENHA
         sync: false
-      - key: FLUXO_LISTAR
+      # Fluxo novo (só leitura): lista todos os itens do Plano de Ações
+      - key: FLUXO_LISTARACOES
         sync: false
-      - key: FLUXO_CRIAR
+      # Os mesmos fluxos que o 8D já usa (copie as URLs das variáveis do serviço do 8D no Render)
+      - key: FLUXO_CRIARACAO
         sync: false
-      - key: FLUXO_ATUALIZAR
+      - key: FLUXO_ATUALIZARACAO
         sync: false
-      - key: PERMITIR_TROCA_USUARIO
-        value: "1"
+      - key: FLUXO_OPCOES
+        sync: false
+      - key: FLUXO_PESSOAS
+        sync: false
+      - key: FLUXO_GARANTIRPESSOA
+        sync: false
+      - key: LISTA_ACOES_GUID
+        value: "27dd0d3c-f828-4210-ac91-03d1c4a56dd0"
+      - key: PREFIXO_CODIGO
+        value: "RV"
       - key: RECARREGAR_SEGUNDOS
         value: "60"
