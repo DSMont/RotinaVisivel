@@ -128,6 +128,8 @@ async function serveStatic(req, res, pathname) {
 }
 
 createServer(async (req, res) => {
+  // Checagem de saúde do Render (sem login e sem dados).
+  if (req.url === "/api/health") return send(res, 200, { ok: true });
   if (!authorized(req)) {
     res.writeHead(401, { "WWW-Authenticate": 'Basic realm="Rotina Visivel", charset="UTF-8"' });
     return res.end();

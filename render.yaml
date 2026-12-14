@@ -1,0 +1,29 @@
+# Blueprint do Render: Dashboard → New → Blueprint → escolha este repositório.
+# Os valores marcados com sync: false são pedidos na criação e ficam só no Render (nunca no Git).
+services:
+  - type: web
+    name: rotina-visivel
+    runtime: node
+    plan: starter            # instância sempre ligada; o plano free "dorme" e perde a fila de gravação
+    region: oregon
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: ACESSO_USUARIO
+        sync: false
+      - key: ACESSO_SENHA
+        sync: false
+      - key: FLUXO_LISTAR
+        sync: false
+      - key: FLUXO_CRIAR
+        sync: false
+      - key: FLUXO_ATUALIZAR
+        sync: false
+      - key: PERMITIR_TROCA_USUARIO
+        value: "1"
+      - key: RECARREGAR_SEGUNDOS
+        value: "60"

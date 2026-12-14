@@ -56,11 +56,13 @@ Todos usam a mesma receita do 8D:
 
 O `listar` lê de 5 000 em 5 000 itens: o servidor pede a próxima página com `aPartirDe`.
 
-### 3. Publicar o servidor (Render, Azure App Service…)
+### 3. Publicar no Render (como o Sistema 8D)
 
-- Build: `npm install && npm run build`
-- Start: `npm start`
-- Variáveis: veja `.env.example` (`ACESSO_USUARIO`, `ACESSO_SENHA`, `FLUXO_LISTAR`, `FLUXO_CRIAR`, `FLUXO_ATUALIZAR`)
+1. No Render: **New → Blueprint** e escolha o repositório `rotina-visivel`. O `render.yaml` já traz o build, o start e a checagem de saúde.
+2. Preencha as variáveis pedidas: `ACESSO_USUARIO`, `ACESSO_SENHA`, `FLUXO_LISTAR`, `FLUXO_CRIAR` e `FLUXO_ATUALIZAR`.
+3. Use o plano **Starter**, que fica sempre ligado. O Free "dorme" e demora para acordar.
+
+A cada push na `main`, o Render publica de novo sozinho.
 
 ## Estrutura
 
